@@ -83,7 +83,19 @@ func run(scene):
 	var m = scene.game.options()[0]
 	for i in [m.x,m.y]:
 		click(scene,scene.cell(i).get_center())
-	await create_timer(0.9).timeout
+	assert(scene.moving and scene.game.moves==1)
+	scene.panel = "Settings"
+	await create_timer(0.15).timeout
+	assert(scene.move_time==0.0)
+	scene.panel = ""
+	while scene.move_time<scene.THINK+scene.FOCUS+scene.travel*0.45:
+		await process_frame
+	assert(scene.game.moves==1)
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("/tmp/sg-motion.png")
+	while scene.moving:
+		await process_frame
 	assert(scene.game.moves==2)
 	click(scene,scene.cell(scene.game.options()[0].x).get_center())
 	for step in 60:
@@ -91,7 +103,7 @@ func run(scene):
 			break
 		var move = scene.game.choose()
 		assert(scene.game.play(move.x,move.y))
-		scene.last = [move.x,move.y]
+		scene.last = [-1,-1]
 	assert(scene.game.history.size()>=1)
 	if scene.game.turn<0 and not scene.game.winner:
 		var move = scene.game.choose()
@@ -104,4 +116,56 @@ func run(scene):
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("/tmp/sg-preview.png")
+	scene.reset_game()
+	scene.setup = false
+	scene.game = position({60:1,50:-10,0:-6,99:5})
+	click(scene,scene.cell(60).get_center())
+	click(scene,scene.cell(50).get_center())
+	assert(scene.battle_left==1.0)
+	click(scene,scene.SETTINGS.get_center())
+	assert(scene.panel=="")
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("/tmp/sg-battle-result.png")
+	await create_timer(0.7).timeout
+	assert(scene.battle_left>0 and scene.move_time==0 and scene.clocks==[0.0,0.0])
+	await create_timer(0.5).timeout
+	assert(scene.battle_left==0 and scene.move_time>0)
+	scene.battle_left = 1.0
+	var escape = InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	scene._input(escape)
+	assert(scene.battle_left==0)
+	assert(scene.game.revealed.has(50))
+	assert(scene.game.play(0,1) and scene.game.play(50,60))
+	assert(scene.game.revealed.has(60) and not scene.game.revealed.has(50))
+	scene.moving = false
+	scene.last = [-1,-1]
+	scene.queue_redraw()
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("/tmp/sg-revealed.png")
+	print("Battle modal, Escape and revealed unit tracking passed")
+	scene.reset_game()
+	scene.setup = false
+	scene.game.cells[60] = 2
+	scene.game.cells[30] = -12
+	click(scene,scene.cell(60).get_center())
+	click(scene,scene.cell(30).get_center())
+	assert(scene.game.winner==1 and not scene.victory_visible())
+	await create_timer(1.7).timeout
+	assert(scene.victory_visible())
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("/tmp/sg-victory.png")
+	click(scene,scene.REVIEW.get_center())
+	assert(scene.reviewing and scene.game.winner==1)
+	click(scene,scene.START.get_center())
+	assert(scene.setup and not scene.reviewing)
+	scene.game.winner = 1
+	scene.victory_time = 1
+	click(scene,scene.AGAIN.get_center())
+	assert(scene.setup and not scene.game.winner)
+	print("Victory passed")
 	quit()
